@@ -84,17 +84,17 @@ run = 'PYTHONDONTWRITEBYTECODE=1 python3 tests/driver_contract.py "$MACOS_SHARED
 
 [[test]]
 name = "compiler"
-paths = ["compiler/", "shader_abi.h", "mesa/", "tests/compiler/"]
+paths = ["compiler/", "shader_abi.h", "nir_commands.h", "mesa/", "tests/compiler/", "tools/metal_backend.py", "pins/mesa.lock.toml"]
 needs = ["METAL_COMPILER_LAB"]
 run = 'PYTHONDONTWRITEBYTECODE=1 METAL_COMPILER_LAB="$METAL_COMPILER_LAB" python3 -m unittest discover -s tests/compiler'
 
 [[test]]
 name = "backend"
-paths = ["backend/", "mesa/", "shader_abi.h", "gpu_abi.h", "tests/backend/", "tools/metal_backend.py", "pins/mesa.lock.toml"]
+paths = ["backend/", "mesa/", "shader_abi.h", "gpu_abi.h", "nir_commands.h", "SurfacePixels.h", "tests/backend/", "tools/metal_backend.py", "pins/mesa.lock.toml"]
 needs = ["METAL_MESA_SOURCE"]
 run = "python3 tests/backend/run.py"
 
 [[test]]
 name = "build-trees"
-paths = ["tools/metal_backend.py", "tools/metal_compiler.py", "tests/build_trees.py"]
+paths = ["tools/metal_backend.py", "tools/metal_compiler.py", "tests/build_trees.py", "tests/host-tests.toml"]
 run = "PYTHONDONTWRITEBYTECODE=1 python3 tests/build_trees.py"

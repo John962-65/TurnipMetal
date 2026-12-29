@@ -96,9 +96,17 @@ store <4 x i32> %n, ptr addrspace(1) %b
 
 
 class Branches(unittest.TestCase):
-    def shader(self, elements, branches):
-        """A variable that holds 3 n + 1 at n, then branches of which the first %w write a buffer, then a load at %w, which keeps the variable in memory."""
+    def array(self, elements, body):
+        """A private array that holds 3 n + 1 at n. A load at %w after the branches keeps it in memory."""
         fill = ''.join(f'%q{n} = getelementptr i32, ptr %x, i64 {n}\nstore i32 {3 * n + 1}, ptr %q{n}\n' for n in range(elements))
+        return f'''%x = alloca [{elements} x i32], align 16
+%w = load i32, ptr addrspace(1) %b
+{fill}{body}%at = getelementptr i32, ptr %x, i32 %w
+%v = load i32, ptr %at
+store i32 %v, ptr addrspace(1) %b
+'''
+
+    def shader(self, elements, branches):
         writes = ''.join(f'''%o{n} = getelementptr i32, ptr addrspace(1) %b, i64 {n + 1}
 %c{n} = icmp ugt i32 %w, {n}
 br i1 %c{n}, label %write{n}, label %after{n}
@@ -107,12 +115,7 @@ store i32 {n}, ptr addrspace(1) %o{n}
 br label %after{n}
 after{n}:
 ''' for n in range(branches))
-        return f'''%x = alloca [{elements} x i32], align 16
-%w = load i32, ptr addrspace(1) %b
-{fill}{writes}%at = getelementptr i32, ptr %x, i32 %w
-%v = load i32, ptr %at
-store i32 %v, ptr addrspace(1) %b
-'''
+        return self.array(elements, writes)
 
     def test_write_a_buffer(self):
         for taken in (0, 5, 20):
@@ -127,6 +130,21 @@ store i32 %v, ptr addrspace(1) %b
         before = peak()
         compile(body)
         self.assertLess(peak() - before, elements * branches * 168 // 2)
+
+    def test_nested_fences_leave_private_arrays_alone(self):
+        """A device fence in each branch used to keep 168 bytes per private element per level alive at once."""
+        elements, depth = 2048, 512
+        enter = ''.join(f'''%c{n} = icmp ugt i32 %w, {n}
+br i1 %c{n}, label %in{n}, label %after{n}
+in{n}:
+call void @air.atomic.fence(i32 1, i32 4, i32 2)
+''' for n in range(depth))
+        leave = ''.join(f'br label %after{n}\nafter{n}:\n' for n in reversed(range(depth)))
+        body = self.array(elements, enter + leave)
+        Path('/proc/self/clear_refs').write_text('5')
+        before = peak()
+        compile(body, 'declare void @air.atomic.fence(i32, i32, i32)')
+        self.assertLess(peak() - before, elements * depth * 168)
 
 
 class Moves(unittest.TestCase):
